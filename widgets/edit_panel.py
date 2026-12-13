@@ -7,8 +7,8 @@ import cv2
 import numpy as np
 import os
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPen
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -19,6 +19,8 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QRadioButton,
@@ -32,7 +34,9 @@ from PyQt6.QtWidgets import (
 from edit_ops import EditState, apply_pipeline
 import commands
 from i18n import tr
+from widgets import theme
 from widgets.agent_toast import AgentToast
+from widgets.overlays import KeyButton
 from widgets.command_palette import CommandPalette, params_dialog
 from widgets.preview_widget import PreviewWidget, _ndarray_to_pixmap
 
@@ -40,7 +44,8 @@ if TYPE_CHECKING:
     from app_controller import AppController
     from image_collection import ImageEntry
 
-_PANEL_STYLE = "background-color: #1a1a1a; color: #dddddd;"
+_PANEL_STYLE = (f"background-color: {theme.BG}; color: {theme.TEXT};"
+                " QLabel { background: transparent; }")
 _BTN_STYLE = (
     "QPushButton { background-color: #333; color: #ddd; border: 1px solid #555; "
     "padding: 6px 14px; border-radius: 4px; font-size: 13px; }"
@@ -66,6 +71,19 @@ _SMALL_COMBO = (
     "QComboBox:hover { background-color: #383838; }"
     "QComboBox QAbstractItemView { background-color: #2a2a2a; color: #ddd; "
     "selection-background-color: #1e3a5f; }"
+)
+
+_ICON_BTN = (
+    f"QPushButton {{ background-color: transparent; color: {theme.TEXT}; border: 1px solid transparent;"
+    " padding: 4px 9px; border-radius: 6px; font-size: 15px; }"
+    f"QPushButton:hover {{ background-color: {theme.RAISED}; border-color: {theme.BORDER}; }}"
+    "QPushButton:pressed { background-color: #1c1c1c; }"
+    f"QPushButton:disabled {{ color: {theme.DIM}; }}"
+)
+_LINK_BTN = (
+    f"QPushButton {{ background: transparent; color: {theme.ACCENT}; border: none;"
+    " padding: 0px 2px; font-size: 11px; }"
+    f"QPushButton:hover {{ color: {theme.ACCENT_HOVER}; text-decoration: underline; }}"
 )
 
 _PREVIEW_LONG_SIDE = 1600
@@ -398,6 +416,16 @@ class EditPreview(PreviewWidget):
 # Adjustments panel (6 sliders)
 # ---------------------------------------------------------------------------
 
+class _Slider(QSlider):
+    """Horizontal slider that snaps back to 0 on double-click."""
+    reset_requested = pyqtSignal()
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        self.reset_requested.emit()          # lets the panel snapshot undo first
+        self.setValue(0)
+        event.accept()
+
+
 class AdjustmentsPanel(QWidget):
     changed = pyqtSignal()
 
@@ -411,61 +439,59 @@ class AdjustmentsPanel(QWidget):
         ("highlights", "highlights", -100, 100),
     ]
 
+    _SLIDER_STYLE = (
+        "QSlider::groove:horizontal { height: 4px; background: #3a3a3a; border-radius: 2px; }"
+        "QSlider::handle:horizontal { width: 14px; height: 14px; margin: -5px 0;"
+        " background: #e6e6e6; border-radius: 7px; }"
+        "QSlider::handle:horizontal:hover { background: #ffffff; }"
+        "QSlider::sub-page:horizontal { background: #3a3a3a; border-radius: 2px; }"
+    )
+
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(4)
+        layout.setContentsMargins(8, 0, 8, 0)
+        layout.setSpacing(2)
 
         self._sliders: dict[str, QSlider] = {}
         self._labels: dict[str, QLabel] = {}
 
         for label_key, attr, lo, hi in self._SLIDERS:
             row = QWidget()
-            rl = QHBoxLayout(row)
-            rl.setContentsMargins(0, 0, 0, 0)
-            rl.setSpacing(6)
-
+            rl = QVBoxLayout(row)
+            rl.setContentsMargins(0, 2, 0, 2)
+            rl.setSpacing(0)
+            top = QHBoxLayout()
             lbl = QLabel(tr(label_key))
-            lbl.setFixedWidth(72)
-            lbl.setStyleSheet("color: #aaa; font-size: 12px;")
+            lbl.setStyleSheet(f"color: {theme.TEXT}; font-size: 12px;")
+            val_lbl = QLabel("0")
+            val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            val_lbl.setStyleSheet(f"color: {theme.DIM}; font-size: 12px;")
+            top.addWidget(lbl)
+            top.addStretch()
+            top.addWidget(val_lbl)
 
-            slider = QSlider(Qt.Orientation.Horizontal)
+            slider = _Slider(Qt.Orientation.Horizontal)
             slider.setRange(lo, hi)
             slider.setValue(0)
-            slider.setFixedHeight(18)
-            slider.setStyleSheet(
-                "QSlider::groove:horizontal { height: 4px; background: #444; border-radius: 2px; }"
-                "QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; "
-                "background: #aaa; border-radius: 6px; }"
-                "QSlider::sub-page:horizontal { background: #4a9eff; border-radius: 2px; }"
-            )
-
-            val_lbl = QLabel("0")
-            val_lbl.setFixedWidth(32)
-            val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            val_lbl.setStyleSheet("color: #888; font-size: 11px;")
+            slider.setFixedHeight(20)
+            slider.setStyleSheet(self._SLIDER_STYLE)
+            slider.setToolTip(tr("tooltip_slider_reset"))
 
             self._sliders[attr] = slider
             self._labels[attr] = val_lbl
 
             def _on_change(v, a=attr, vl=val_lbl, is_exp=(attr == "exposure")):
                 real = v / 10.0 if is_exp else v
-                vl.setText(f"{real:+.1f}" if is_exp else f"{real:+.0f}")
+                vl.setText("0" if v == 0 else (f"{real:+.1f}" if is_exp else f"{real:+.0f}"))
+                vl.setStyleSheet(f"color: {theme.DIM if v == 0 else theme.ACCENT_HOVER}; font-size: 12px;")
                 self.changed.emit()
 
             slider.valueChanged.connect(_on_change)
 
-            rl.addWidget(lbl)
-            rl.addWidget(slider, stretch=1)
-            rl.addWidget(val_lbl)
+            rl.addLayout(top)
+            rl.addWidget(slider)
             layout.addWidget(row)
-
-        reset_btn = QPushButton(tr("reset_btn"))
-        reset_btn.setStyleSheet(_SMALL_BTN)
-        reset_btn.clicked.connect(self.reset)
-        layout.addWidget(reset_btn)
-        layout.addStretch()
 
     def get_values(self) -> dict[str, float]:
         values = {}
@@ -481,6 +507,7 @@ class AdjustmentsPanel(QWidget):
             slider.blockSignals(False)
         for lbl in self._labels.values():
             lbl.setText("0")
+            lbl.setStyleSheet(f"color: {theme.DIM}; font-size: 12px;")
         self.changed.emit()
 
 
@@ -652,31 +679,49 @@ class FiltersPanel(QWidget):
         ("low_contrast",  tr("filter_low_contrast")),
     ]
 
+    _TILE = QSize(78, 54)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(8, 2, 8, 4)
         layout.setSpacing(4)
 
         self._hidden: set = set()
+        self._source: np.ndarray | None = None    # small photo the tiles are rendered from
+        self._auto = "none"                        # tiles follow the active auto correction
 
-        # "⚙ Manage" button at top
-        manage_btn = QPushButton(tr("manage_btn"))
-        manage_btn.setStyleSheet(_SMALL_BTN)
-        manage_btn.setFixedHeight(24)
-        manage_btn.clicked.connect(self.manage_clicked.emit)
-        layout.addWidget(manage_btn)
-
-        layout.addWidget(QLabel(tr("filter_label")))
-        self._combo = QComboBox()
-        self._combo.setStyleSheet(_SMALL_COMBO)
-        self._combo.setToolTip(tr("tooltip_filter_combo"))
-        self._combo.currentIndexChanged.connect(self._on_combo)
-        layout.addWidget(self._combo)
+        # A grid of small previews: the current photo in every look. Click to
+        # apply; ↑ / ↓ in edit mode still steps through them.
+        self._grid = QListWidget()
+        self._grid.setViewMode(QListWidget.ViewMode.IconMode)
+        self._grid.setFlow(QListWidget.Flow.LeftToRight)
+        self._grid.setWrapping(True)
+        self._grid.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self._grid.setMovement(QListWidget.Movement.Static)
+        self._grid.setIconSize(self._TILE)
+        self._grid.setGridSize(QSize(self._TILE.width() + 8, self._TILE.height() + 22))
+        self._grid.setUniformItemSizes(True)
+        self._grid.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._grid.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self._grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._grid.setToolTip(tr("tooltip_filter_combo"))
+        self._grid.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QScrollBar:vertical { background: transparent; width: 6px; }"
+            "QScrollBar::handle:vertical { background: #3d3d3d; border-radius: 3px; min-height: 20px; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+            "QListWidget::item { color: #9a9a9a; font-size: 10px; border-radius: 6px;"
+            " padding: 2px; border: 2px solid transparent; }"
+            "QListWidget::item:hover { color: #ddd; background: #262626; }"
+            f"QListWidget::item:selected {{ color: #fff; background: #0f2e2b;"
+            f" border: 2px solid {theme.ACCENT}; }}")
+        self._grid.currentItemChanged.connect(self._on_current)
+        layout.addWidget(self._grid)
         self._rebuild()
-        layout.addStretch()
 
-    # -- combo building ----------------------------------------------------
+    # -- grid building -------------------------------------------------------
 
     def _groups(self) -> list:
         """Ordered (section_title | None, [(key,label),...]) groups."""
@@ -688,31 +733,90 @@ class FiltersPanel(QWidget):
             # one-click row (self._auto_btns) and apply independently of the look.
         ]
 
-    def _rebuild(self) -> None:
-        current = self.get_filter() if self._combo.count() else "original"
-        self._combo.blockSignals(True)
-        self._combo.clear()
+    def _visible(self) -> list:
+        seen, out = set(), []
         for _title, items in self._groups():
-            visible = [(k, lbl) for k, lbl in items if k not in self._hidden]
-            if not visible:
-                continue
-            if self._combo.count() > 0:
-                self._combo.insertSeparator(self._combo.count())
-            for key, label in visible:
-                self._combo.addItem(label, key)
-        idx = self._combo.findData(current)
-        self._combo.setCurrentIndex(idx if idx >= 0 else 0)
-        self._combo.blockSignals(False)
+            for key, label in items:
+                if key in self._hidden or key in seen:
+                    continue
+                seen.add(key)
+                out.append((key, label))
+        return out
 
-    def _on_combo(self, _index: int) -> None:
-        key = self._combo.currentData()
-        if key:
-            self.changed.emit(key)
+    def _rebuild(self) -> None:
+        current = self.get_filter() if self._grid.count() else "original"
+        self._grid.blockSignals(True)
+        self._grid.clear()
+        for key, label in self._visible():
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            self._grid.addItem(item)
+        self._select_key(current if self._index_of(current) >= 0 else "original")
+        self._grid.blockSignals(False)
+        self._render_tiles()
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        cols = max(1, (self._grid.viewport().width() or 270) // self._grid.gridSize().width())
+        rows = (self._grid.count() + cols - 1) // cols
+        # Show at most ~3 rows and scroll the rest, so Adjust stays in view.
+        rows = min(rows, 3)
+        self._grid.setFixedHeight(int(rows * self._grid.gridSize().height()) + 6)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_height()
+
+    def set_source(self, img: np.ndarray | None, auto: str = "none") -> None:
+        """Photo the tiles preview (BGR). Call on load and when the auto fix changes."""
+        if img is not None:
+            h, w = img.shape[:2]
+            scale = (self._TILE.height() * 2) / h      # 2× for HiDPI
+            self._source = cv2.resize(img, (max(1, int(w * scale)), self._TILE.height() * 2),
+                                      interpolation=cv2.INTER_AREA)
+        self._auto = auto
+        self._render_tiles()
+
+    def _render_tiles(self) -> None:
+        if self._source is None:
+            return
+        tw, th = self._TILE.width() * 2, self._TILE.height() * 2
+        h, w = self._source.shape[:2]
+        x0 = max(0, (w - tw) // 2)                     # centre-crop to the tile shape
+        base = self._source[:, x0:x0 + tw] if w > tw else self._source
+        for i in range(self._grid.count()):
+            item = self._grid.item(i)
+            key = item.data(Qt.ItemDataRole.UserRole)
+            out = apply_pipeline(base, EditState(filter_name=key, auto_correct=self._auto))
+            px = _ndarray_to_pixmap(np.ascontiguousarray(out))
+            px.setDevicePixelRatio(2.0)
+            icon = QIcon()
+            for mode in (QIcon.Mode.Normal, QIcon.Mode.Selected, QIcon.Mode.Active):
+                icon.addPixmap(px, mode)               # no selection tint over the preview
+            item.setIcon(icon)
+
+    def _on_current(self, item, _prev) -> None:
+        if item is not None:
+            item_key = item.data(Qt.ItemDataRole.UserRole)
+            self._grid.scrollToItem(item)
+            self.changed.emit(item_key)
+
+    def _index_of(self, key: str) -> int:
+        for i in range(self._grid.count()):
+            if self._grid.item(i).data(Qt.ItemDataRole.UserRole) == key:
+                return i
+        return -1
+
+    def _select_key(self, key: str) -> None:
+        idx = self._index_of(key)
+        self._grid.setCurrentRow(idx if idx >= 0 else 0)
 
     # -- public API (unchanged signatures) ---------------------------------
 
     def get_filter(self) -> str:
-        return self._combo.currentData() or "original"
+        item = self._grid.currentItem()
+        return (item.data(Qt.ItemDataRole.UserRole) if item else None) or "original"
 
     def get_hidden(self) -> set:
         return set(self._hidden)
@@ -726,17 +830,13 @@ class FiltersPanel(QWidget):
 
     def set_filter(self, key: str) -> None:
         """Select a filter by key WITHOUT emitting `changed` (for state restore)."""
-        idx = self._combo.findData(key)
-        if idx < 0:
-            idx = self._combo.findData("original")
-        self._combo.blockSignals(True)
-        self._combo.setCurrentIndex(idx)
-        self._combo.blockSignals(False)
+        self._grid.blockSignals(True)
+        self._select_key(key)
+        self._grid.blockSignals(False)
+        self._grid.viewport().update()
 
     def reset(self) -> None:
-        self._combo.blockSignals(True)
-        self._combo.setCurrentIndex(self._combo.findData("original"))
-        self._combo.blockSignals(False)
+        self.set_filter("original")
         self.changed.emit("original")
 
     # -- keyboard cycling (Up/Down in edit mode) ---------------------------
@@ -748,15 +848,10 @@ class FiltersPanel(QWidget):
         self._step(-1)
 
     def _step(self, delta: int) -> None:
-        n = self._combo.count()
+        n = self._grid.count()
         if n == 0:
             return
-        i = self._combo.currentIndex()
-        for _ in range(n):                    # skip separators (itemData is None)
-            i = (i + delta) % n
-            if self._combo.itemData(i) is not None:
-                self._combo.setCurrentIndex(i)
-                return
+        self._grid.setCurrentRow((self._grid.currentRow() + delta) % n)
 
 
 # ---------------------------------------------------------------------------
@@ -871,6 +966,7 @@ class EditPanel(QWidget):
         self._crop_active = False
 
         self._adjustments.reset()
+        self._filters.set_source(self._preview_img, "none")
         self._filters.reset()
         self._update_auto_buttons()
         self._crop_btn.setChecked(False)
@@ -897,94 +993,97 @@ class EditPanel(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Header bar
-        header = QWidget()
-        header.setStyleSheet("background-color: #222;")
-        header.setFixedHeight(40)
-        hl = QHBoxLayout(header)
-        hl.setContentsMargins(8, 0, 8, 0)
+        def icon_btn(text: str, tip: str, slot=None) -> QPushButton:
+            b = QPushButton(text)
+            b.setStyleSheet(_ICON_BTN)
+            b.setToolTip(tip)
+            if slot is not None:
+                b.clicked.connect(slot)
+            return b
 
-        back_btn = QPushButton(tr("back_btn"))
-        back_btn.setStyleSheet(_SMALL_BTN)
+        # Header: back + name | history, compare | rotate, crop | Save As
+        header = QWidget()
+        header.setObjectName("editHeader")
+        header.setStyleSheet(f"QWidget#editHeader {{ background-color: {theme.SURFACE};"
+                             " border-bottom: 1px solid #2a2a2a; }")
+        header.setFixedHeight(50)
+        hl = QHBoxLayout(header)
+        hl.setContentsMargins(10, 0, 10, 0)
+        hl.setSpacing(6)
+
+        back_btn = KeyButton(tr("back_btn"), "Esc")
+        back_btn.setToolTip(tr("tooltip_back"))
         back_btn.clicked.connect(self._on_back)
 
         self._filename_lbl = QLabel("")
-        self._filename_lbl.setStyleSheet("color: #ccc; font-size: 13px;")
-
-        self._crop_btn = QPushButton(tr("crop_btn"))
-        self._crop_btn.setCheckable(True)
-        self._crop_btn.setStyleSheet(_SMALL_BTN)
-        self._crop_btn.toggled.connect(self._on_crop_toggled)
-
-        self._crop_ratio_combo = QComboBox()
-        self._crop_ratio_combo.setStyleSheet(_SMALL_COMBO)
-        self._crop_ratio_combo.setToolTip(tr("tooltip_crop_ratio"))
-        for label_key, _ in self._CROP_RATIOS:
-            self._crop_ratio_combo.addItem(tr(label_key))
-        self._crop_ratio_combo.currentIndexChanged.connect(self._on_crop_ratio_changed)
-
-        self._apply_crop_btn = QPushButton(tr("apply_crop_btn"))
-        self._apply_crop_btn.setStyleSheet(
-            "QPushButton { background-color: #1e4a1e; color: #8fdf8f; border: 1px solid #3a7a3a; "
-            "padding: 3px 10px; border-radius: 3px; font-size: 12px; }"
-            "QPushButton:hover { background-color: #2a6a2a; }"
-            "QPushButton:pressed { background-color: #163616; }"
-        )
-        self._apply_crop_btn.hide()
-        self._apply_crop_btn.clicked.connect(self._commit_crop)
-
-        rot_l_btn = QPushButton(tr("rotate_left_btn"))
-        rot_l_btn.setStyleSheet(_SMALL_BTN)
-        rot_l_btn.setToolTip(tr("tooltip_rotate_left"))
-        rot_l_btn.clicked.connect(self._rotate_left)
-
-        rot_r_btn = QPushButton(tr("rotate_right_btn"))
-        rot_r_btn.setStyleSheet(_SMALL_BTN)
-        rot_r_btn.setToolTip(tr("tooltip_rotate_right"))
-        rot_r_btn.clicked.connect(self._rotate_right)
+        self._filename_lbl.setStyleSheet(
+            f"color: {theme.TEXT}; font-size: 14px; font-weight: 600; background: transparent;")
+        self._edited_lbl = QLabel(tr("edited_badge"))
+        self._edited_lbl.setStyleSheet(
+            f"color: {theme.ACCENT_HOVER}; background-color: #0f2e2b; border-radius: 8px;"
+            " padding: 1px 8px; font-size: 11px;")
+        self._edited_lbl.setFixedHeight(18)
+        self._edited_lbl.hide()
 
         # Edit-mode undo / redo (Session history: discrete edits, one per drag)
-        self._undo_btn = QPushButton(tr("edit_undo_btn"))
-        self._undo_btn.setStyleSheet(_SMALL_BTN)
-        self._undo_btn.setToolTip(tr("tooltip_edit_undo"))
-        self._undo_btn.clicked.connect(self._edit_undo)
-
-        self._redo_btn = QPushButton(tr("edit_redo_btn"))
-        self._redo_btn.setStyleSheet(_SMALL_BTN)
-        self._redo_btn.setToolTip(tr("tooltip_edit_redo"))
-        self._redo_btn.clicked.connect(self._edit_redo)
+        self._undo_btn = icon_btn(tr("edit_undo_btn"), tr("tooltip_edit_undo"), self._edit_undo)
+        self._redo_btn = icon_btn(tr("edit_redo_btn"), tr("tooltip_edit_redo"), self._edit_redo)
 
         # Press-and-hold "Before" — show the untouched original while held
-        self._compare_btn = QPushButton(tr("compare_btn"))
-        self._compare_btn.setStyleSheet(_SMALL_BTN)
+        self._compare_btn = KeyButton(tr("compare_btn"), "\\")
         self._compare_btn.setToolTip(tr("tooltip_compare"))
         self._compare_btn.pressed.connect(lambda: self._set_compare(True))
         self._compare_btn.released.connect(lambda: self._set_compare(False))
 
-        save_btn = QPushButton(tr("save_as_btn"))
-        save_btn.setStyleSheet(_BTN_STYLE)
+        rot_l_btn = icon_btn("⟲", tr("tooltip_rotate_left"), self._rotate_left)
+        rot_r_btn = icon_btn("⟳", tr("tooltip_rotate_right"), self._rotate_right)
+
+        self._crop_btn = QPushButton(tr("crop_btn"))
+        self._crop_btn.setCheckable(True)
+        self._crop_btn.setStyleSheet(theme.SWITCH)
+        self._crop_btn.setToolTip(tr("tooltip_crop"))
+        self._crop_btn.toggled.connect(self._on_crop_toggled)
+
+        # Crop controls only appear while cropping
+        self._crop_ratio_lbl = QLabel(tr("crop_ratio_label"))
+        self._crop_ratio_lbl.setStyleSheet(f"color: {theme.MUTED}; font-size: 12px; background: transparent;")
+        self._crop_ratio_combo = QComboBox()
+        self._crop_ratio_combo.setStyleSheet(theme.COMBO)
+        self._crop_ratio_combo.setToolTip(tr("tooltip_crop_ratio"))
+        for label_key, _ in self._CROP_RATIOS:
+            self._crop_ratio_combo.addItem(tr(label_key))
+        self._crop_ratio_combo.currentIndexChanged.connect(self._on_crop_ratio_changed)
+        self._apply_crop_btn = KeyButton(tr("apply_crop_btn"), "Enter", theme.PRIMARY, primary=True)
+        self._apply_crop_btn.clicked.connect(self._commit_crop)
+        for w in (self._crop_ratio_lbl, self._crop_ratio_combo, self._apply_crop_btn):
+            w.hide()
+
+        save_btn = KeyButton(tr("save_as_btn"), "Ctrl+S", theme.PRIMARY, primary=True)
         save_btn.clicked.connect(self._do_save)
+        self._save_btn = save_btn
+
+        def sep() -> QLabel:
+            l = QLabel()
+            l.setFixedSize(1, 22)
+            l.setStyleSheet("background-color: #333;")
+            return l
 
         hl.addWidget(back_btn)
-        hl.addSpacing(12)
+        hl.addSpacing(8)
         hl.addWidget(self._filename_lbl)
+        hl.addWidget(self._edited_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
         hl.addStretch()
         hl.addWidget(self._undo_btn)
-        hl.addSpacing(2)
         hl.addWidget(self._redo_btn)
-        hl.addSpacing(8)
         hl.addWidget(self._compare_btn)
-        hl.addSpacing(8)
+        hl.addWidget(sep())
         hl.addWidget(rot_l_btn)
-        hl.addSpacing(4)
         hl.addWidget(rot_r_btn)
-        hl.addSpacing(8)
         hl.addWidget(self._crop_btn)
-        hl.addSpacing(4)
+        hl.addWidget(self._crop_ratio_lbl)
         hl.addWidget(self._crop_ratio_combo)
-        hl.addSpacing(4)
         hl.addWidget(self._apply_crop_btn)
-        hl.addSpacing(8)
+        hl.addWidget(sep())
         hl.addWidget(save_btn)
         root.addWidget(header)
 
@@ -998,10 +1097,12 @@ class EditPanel(QWidget):
         self._preview._crop_overlay.crop_confirmed.connect(self._on_crop_confirmed)
         cl.addWidget(self._preview, stretch=1)
 
-        # Right side panel (scrollable)
+        # Right side panel: scrolling sections + a fixed "edits" footer
         right = QWidget()
-        right.setFixedWidth(240)
-        right.setStyleSheet("background-color: #1e1e1e; border-left: 1px solid #333;")
+        right.setObjectName("editRail")
+        right.setFixedWidth(312)
+        right.setStyleSheet(f"QWidget#editRail {{ background-color: {theme.SURFACE};"
+                            " border-left: 1px solid #2a2a2a; }")
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(0)
@@ -1011,25 +1112,34 @@ class EditPanel(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet(
             "QScrollArea { border: none; background: transparent; }"
-            "QScrollBar:vertical { background: #1e1e1e; width: 8px; border: none; }"
-            "QScrollBar::handle:vertical { background: #444; border-radius: 4px; min-height: 24px; }"
+            "QScrollBar:vertical { background: transparent; width: 8px; border: none; }"
+            "QScrollBar::handle:vertical { background: #3d3d3d; border-radius: 4px; min-height: 24px; }"
             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
         )
 
         scroll_content = QWidget()
         scroll_content.setStyleSheet("background: transparent;")
         rl = QVBoxLayout(scroll_content)
-        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setContentsMargins(4, 4, 4, 8)
         rl.setSpacing(0)
 
-        # One-click corrections (independent of the film look) — fast while culling.
-        auto_box = QGroupBox(tr("auto_title"))
-        auto_box.setStyleSheet(
-            "QGroupBox { color: #777; font-size: 10px; border: none; margin-top: 8px; padding-top: 4px; }"
-            "QGroupBox::title { subcontrol-origin: margin; left: 8px; }"
-        )
-        auto_layout = QHBoxLayout(auto_box)
-        auto_layout.setContentsMargins(8, 4, 8, 4)
+        def section(title: str, extra: QWidget | None = None) -> QWidget:
+            head = QWidget()
+            hb = QHBoxLayout(head)
+            hb.setContentsMargins(8, 14, 8, 6)
+            lbl = QLabel(title.upper())
+            lbl.setStyleSheet(f"color: {theme.MUTED}; font-size: 11px; font-weight: 600;"
+                              " letter-spacing: 1px;")
+            hb.addWidget(lbl)
+            hb.addStretch()
+            if extra is not None:
+                hb.addWidget(extra)
+            return head
+
+        # 1. Quick fix — one-click corrections (independent of the look)
+        auto_row = QWidget()
+        auto_layout = QHBoxLayout(auto_row)
+        auto_layout.setContentsMargins(8, 0, 8, 0)
         auto_layout.setSpacing(6)
         self._auto_btns: dict[str, QPushButton] = {}
         # (mode, label key, tooltip key with the hotkey)
@@ -1041,48 +1151,45 @@ class EditPanel(QWidget):
         ):
             btn = QPushButton(tr(lbl_key))
             btn.setCheckable(True)
-            btn.setStyleSheet(_AUTO_BTN)
+            btn.setStyleSheet(theme.SWITCH)
             btn.setToolTip(tr(tip_key))
             btn.clicked.connect(lambda _checked, m=mode: self._toggle_auto(m))
             self._auto_btns[mode] = btn
             auto_layout.addWidget(btn, 1)                 # share width, never overflow
 
-        adj_box = QGroupBox(tr("adjustments_title"))
-        adj_box.setStyleSheet(
-            "QGroupBox { color: #777; font-size: 10px; border: none; margin-top: 8px; padding-top: 4px; }"
-            "QGroupBox::title { subcontrol-origin: margin; left: 8px; }"
-        )
-        adj_layout = QVBoxLayout(adj_box)
-        adj_layout.setContentsMargins(0, 0, 0, 0)
+        # 2. Look — preview grid of every film simulation / camera profile
+        manage_btn = QPushButton(tr("manage_btn"))
+        manage_btn.setStyleSheet(_LINK_BTN)
+        manage_btn.setToolTip(tr("tooltip_manage_looks"))
+        self._filters = FiltersPanel()
+        self._filters.changed.connect(self._on_filter_changed)
+        self._filters.manage_clicked.connect(self._on_manage_filters)
+        manage_btn.clicked.connect(self._filters.manage_clicked.emit)
+
+        # 3. Adjust — sliders
+        reset_link = QPushButton(tr("reset_all_link"))
+        reset_link.setStyleSheet(_LINK_BTN)
+        reset_link.setToolTip(tr("tooltip_reset_all"))
+        reset_link.clicked.connect(self._reset_all)
         self._adjustments = AdjustmentsPanel()
-        adj_layout.addWidget(self._adjustments)
         self._adjustments.changed.connect(self._on_state_changed)
         # Snapshot state at the START of a drag so one drag = one undo step.
         for _s in self._adjustments._sliders.values():
             _s.sliderPressed.connect(self._push_edit_history)
+            _s.reset_requested.connect(self._push_edit_history)
 
-        filt_box = QGroupBox(tr("filters_title"))
-        filt_box.setStyleSheet(adj_box.styleSheet())
-        filt_layout = QVBoxLayout(filt_box)
-        filt_layout.setContentsMargins(0, 0, 0, 0)
-        self._filters = FiltersPanel()
-        filt_layout.addWidget(self._filters)
-        self._filters.changed.connect(self._on_filter_changed)
-        self._filters.manage_clicked.connect(self._on_manage_filters)
-
-        # AI edit section
-        ai_box = QGroupBox(tr("ai_edit_title"))
-        ai_box.setStyleSheet(adj_box.styleSheet())
+        # 4. AI edit
+        ai_box = QWidget()
         ai_layout = QVBoxLayout(ai_box)
-        ai_layout.setContentsMargins(8, 8, 8, 8)
+        ai_layout.setContentsMargins(8, 0, 8, 0)
         ai_layout.setSpacing(6)
 
         self._ai_prompt = QLineEdit()
         self._ai_prompt.setPlaceholderText(tr("ai_prompt_placeholder"))
         self._ai_prompt.setStyleSheet(
-            "QLineEdit { background: #2a2a2a; color: #ddd; border: 1px solid #444; "
-            "border-radius: 3px; padding: 4px 6px; font-size: 12px; }"
-            "QLineEdit:focus { border-color: #4a9eff; }"
+            f"QLineEdit {{ background: {theme.RAISED}; color: {theme.TEXT}; border: 1px solid {theme.BORDER};"
+            " border-radius: 6px; padding: 6px 8px; font-size: 12px; }"
+            f"QLineEdit:focus {{ border-color: {theme.ACCENT}; }}"
         )
         self._ai_prompt.returnPressed.connect(self._on_ai_apply)
 
@@ -1092,94 +1199,90 @@ class EditPanel(QWidget):
         ai_btn_layout.setSpacing(6)
 
         self._ai_btn = QPushButton(tr("ai_apply_btn"))
-        self._ai_btn.setStyleSheet(
-            "QPushButton { background-color: #2a2a2a; color: #aaa; border: 1px solid #444; "
-            "padding: 4px 10px; border-radius: 3px; font-size: 12px; }"
-            "QPushButton:hover { background-color: #383838; color: #ddd; }"
-            "QPushButton:pressed { background-color: #1a1a1a; }"
-            "QPushButton:disabled { color: #555; border-color: #333; }"
-        )
+        self._ai_btn.setStyleSheet(theme.BUTTON)
         self._ai_btn.clicked.connect(self._on_ai_apply)
 
         self._ai_undo_btn = QPushButton(tr("ai_undo_btn"))
-        self._ai_undo_btn.setStyleSheet(
-            "QPushButton { background-color: #2a2a2a; color: #aaa; border: 1px solid #444; "
-            "padding: 4px 10px; border-radius: 3px; font-size: 12px; }"
-            "QPushButton:hover { background-color: #383838; color: #ddd; }"
-            "QPushButton:pressed { background-color: #1a1a1a; }"
-        )
+        self._ai_undo_btn.setStyleSheet(theme.BUTTON)
         self._ai_undo_btn.clicked.connect(self._on_ai_undo)
         self._ai_undo_btn.hide()
 
         self._ai_status = QLabel("")
-        self._ai_status.setStyleSheet("color: #666; font-size: 11px;")
+        self._ai_status.setStyleSheet(f"color: {theme.MUTED}; font-size: 11px;")
         self._ai_status.setWordWrap(True)
 
         if self._ai_backend == "anthropic":
             backend_text = tr("ai_backend_anthropic")
-            backend_color = "#555"
+            backend_color = theme.DIM
         elif self._ai_backend == "ollama":
             backend_text = tr("ai_backend_ollama").format(model=self._ollama_model)
-            backend_color = "#555"
+            backend_color = theme.DIM
         else:
             backend_text = tr("ai_backend_none")
-            backend_color = "#664"
+            backend_color = theme.WARN
             self._ai_btn.setEnabled(False)
+            self._ai_prompt.setEnabled(False)
             self._ai_btn.setToolTip(backend_text)
 
         ai_backend_lbl = QLabel(backend_text)
-        ai_backend_lbl.setStyleSheet(f"color: {backend_color}; font-size: 10px; padding-bottom: 2px;")
+        ai_backend_lbl.setStyleSheet(f"color: {backend_color}; font-size: 11px;")
         ai_backend_lbl.setWordWrap(True)
 
         ai_btn_layout.addWidget(self._ai_btn)
         ai_btn_layout.addWidget(self._ai_undo_btn)
         ai_btn_layout.addStretch()
 
-        ai_layout.addWidget(ai_backend_lbl)
         ai_layout.addWidget(self._ai_prompt)
         ai_layout.addWidget(ai_btn_row)
         ai_layout.addWidget(self._ai_status)
+        ai_layout.addWidget(ai_backend_lbl)
 
-        # Copy / paste "look" (adjustments + filter) across photos
-        # Copy / paste "look" — two compact rows so they fit the 240px panel
-        # (three side-by-side buttons overflowed and clipped the whole column).
+        rl.addWidget(section(tr("quick_fix_title")))
+        rl.addWidget(auto_row)
+        rl.addWidget(section(tr("look_title"), manage_btn))
+        rl.addWidget(self._filters)
+        rl.addWidget(section(tr("adjustments_title"), reset_link))
+        rl.addWidget(self._adjustments)
+        rl.addWidget(section(tr("ai_edit_title")))
+        rl.addWidget(ai_box)
+        rl.addStretch()
+
+        scroll.setWidget(scroll_content)
+        right_layout.addWidget(scroll, 1)
+
+        # Footer: carry this photo's edits to other photos
+        footer = QWidget()
+        footer.setObjectName("editFooter")
+        footer.setStyleSheet("QWidget#editFooter { border-top: 1px solid #2a2a2a; }")
+        fv = QVBoxLayout(footer)
+        fv.setContentsMargins(12, 10, 12, 12)
+        fv.setSpacing(6)
+        fl = QLabel(tr("edits_footer_title").upper())
+        fl.setStyleSheet(f"color: {theme.MUTED}; font-size: 11px; font-weight: 600; letter-spacing: 1px;")
+        fv.addWidget(fl)
         look_top = QWidget()
         look_top_l = QHBoxLayout(look_top)
-        look_top_l.setContentsMargins(8, 8, 8, 0)
+        look_top_l.setContentsMargins(0, 0, 0, 0)
         look_top_l.setSpacing(6)
         self._copy_look_btn = QPushButton(tr("copy_look_btn"))
-        self._copy_look_btn.setStyleSheet(_SMALL_BTN)
+        self._copy_look_btn.setStyleSheet(theme.BUTTON)
         self._copy_look_btn.setToolTip(tr("tooltip_copy_look"))
         self._copy_look_btn.clicked.connect(self._copy_look)
         self._paste_look_btn = QPushButton(tr("paste_look_btn"))
-        self._paste_look_btn.setStyleSheet(_SMALL_BTN)
+        self._paste_look_btn.setStyleSheet(theme.BUTTON)
         self._paste_look_btn.setToolTip(tr("tooltip_paste_look"))
         self._paste_look_btn.clicked.connect(self._paste_look)
         self._paste_look_btn.setEnabled(False)           # nothing copied yet
         look_top_l.addWidget(self._copy_look_btn, 1)
         look_top_l.addWidget(self._paste_look_btn, 1)
-
-        look_bottom = QWidget()
-        look_bottom_l = QHBoxLayout(look_bottom)
-        look_bottom_l.setContentsMargins(8, 4, 8, 0)
-        look_bottom_l.setSpacing(6)
         self._album_look_btn = QPushButton(tr("look_batch_btn"))
-        self._album_look_btn.setStyleSheet(_SMALL_BTN)
+        self._album_look_btn.setStyleSheet(theme.BUTTON)
         self._album_look_btn.setToolTip(tr("tooltip_look_batch"))
         self._album_look_btn.clicked.connect(self._apply_look_to_album)
         self._album_look_btn.setEnabled(False)
-        look_bottom_l.addWidget(self._album_look_btn, 1)
-
-        rl.addWidget(look_top)
-        rl.addWidget(look_bottom)
-        rl.addWidget(auto_box)
-        rl.addWidget(adj_box)
-        rl.addWidget(filt_box)
-        rl.addWidget(ai_box)
-        rl.addStretch()
-
-        scroll.setWidget(scroll_content)
-        right_layout.addWidget(scroll)
+        fv.addWidget(look_top)
+        fv.addWidget(self._album_look_btn)
+        right_layout.addWidget(footer)
 
         cl.addWidget(right)
         root.addWidget(content, stretch=1)
@@ -1333,6 +1436,9 @@ class EditPanel(QWidget):
         active = getattr(self._state, "auto_correct", "none")
         for mode, btn in getattr(self, "_auto_btns", {}).items():
             btn.setChecked(mode == active)
+        filters = getattr(self, "_filters", None)
+        if filters is not None and filters._auto != active:
+            filters.set_source(None, active)          # tiles show the look on the fixed photo
 
     def _nudge(self, attr: str, delta: int) -> None:
         """Bump one adjustment slider by `delta` slider-units (exposure is ×10)."""
@@ -1447,11 +1553,15 @@ class EditPanel(QWidget):
         if checked and self._original is not None:
             self._preview.start_crop(self._selected_crop_aspect())
             self._crop_active = True
-            self._apply_crop_btn.show()
+            for w in (self._crop_ratio_lbl, self._crop_ratio_combo, self._apply_crop_btn):
+                w.show()
+            self._save_btn.setEnabled(False)          # finish the crop first
         else:
             self._preview.stop_crop()
             self._crop_active = False
-            self._apply_crop_btn.hide()
+            for w in (self._crop_ratio_lbl, self._crop_ratio_combo, self._apply_crop_btn):
+                w.hide()
+            self._save_btn.setEnabled(True)
 
     def _on_crop_ratio_changed(self, _index: int) -> None:
         # Restart the overlay with the new target ratio if we're mid-crop.
@@ -1591,6 +1701,7 @@ class EditPanel(QWidget):
             return
         out = apply_pipeline(self._preview_img, self._state)
         self._preview.set_array(out)
+        self._edited_lbl.setVisible(self._state != EditState())
 
     # ------------------------------------------------------------------
     # Save As

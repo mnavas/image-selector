@@ -21,7 +21,7 @@ A keyboard-driven desktop tool for triaging and organizing photos. Load a source
 - **Multi-language interface** — English, Español, Português, and Deutsch. Auto-detected from the system locale on first launch; switchable anytime from the 🌐 button next to the folder controls
 - **Edit mode** — enter with `E`, full-screen non-destructive editor with live preview
   - Colour adjustments: Brightness, Contrast, Exposure, Saturation, Shadows, Highlights
-  - **Filters as a dropdown** — pick a look from one menu; in edit mode press **↑ / ↓ to cycle through filters** and watch the live preview change
+  - **Look grid** — every film simulation and camera profile shown as a small preview of *your* photo; click one, or press **↑ / ↓ to step through them** and watch the live preview change
   - **10 camera picture profiles**: Standard, Vivid, Neutral, Faithful, Flat/Log, Landscape, Portrait, Monochrome, plus High/Low Contrast presets
   - **20 Fujifilm-inspired film simulations**: Provia, Velvia, Astia, Classic Chrome, Classic Neg, Acros, Eterna, Sepia, Faded/Matte, Cross Process, Fortia SP, Neopan 1600, T64, Pro 800Z, Pro 400H, Pro 160C, Pro 160S, Superia 1600, Superia 400, Superia 100
   - **Auto adjustments**: Normalize (CLAHE), Auto Levels, Auto Tone, Auto White Balance
@@ -132,6 +132,13 @@ image_selector/
 - HEIC support (`pillow-heif`), RAW support (`rawpy`), batch editing
 
 ## Changelog
+
+### v1.3.1
+
+- **Editor redesign.** Looks are a grid of live previews of the current photo (they follow the Quick-fix you pick); hide unused ones with *Manage*.
+- Clear sections — Quick fix · Look · Adjustments · AI edit — with a fixed *This photo's edits* footer (Copy / Paste / Apply to album).
+- Sliders show their value in teal when changed; **double-click a slider to reset it** (undoable); *Reset all* sits in the section header.
+- Header: Back (Esc), name + *edited* badge, undo/redo, hold-to-compare (\\), rotate, Crop, and Save As (Ctrl+S) as the one main action. The crop ratio picker and Apply Crop only appear while cropping, and Save As waits until the crop is applied.
 
 ### v1.3.0
 
