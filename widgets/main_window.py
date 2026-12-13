@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -26,39 +27,15 @@ import i18n
 from i18n import tr
 from image_collection import ImageEntry
 from widgets.edit_panel import EditPanel
+from thumbnail_cache import ThumbnailLoader
+from widgets import theme
 from widgets.info_bar import InfoBar
+from widgets.overlays import KeyButton, ShortcutsSheet, Toast
 from widgets.preview_widget import PreviewWidget
 from widgets.thumbnail_strip import ThumbnailStrip
 
 if TYPE_CHECKING:
     from app_controller import AppController
-
-_BTN_STYLE = (
-    "QPushButton { background-color: #333; color: #ddd; border: 1px solid #555; "
-    "padding: 6px 14px; border-radius: 4px; font-size: 13px; }"
-    "QPushButton:hover { background-color: #444; }"
-    "QPushButton:pressed { background-color: #222; }"
-    "QPushButton:disabled { color: #555; }"
-)
-_TOGGLE_STYLE = (
-    "QPushButton { background-color: #333; color: #ddd; border: 1px solid #555; "
-    "padding: 6px 14px; border-radius: 4px; font-size: 13px; }"
-    "QPushButton:hover { background-color: #444; }"
-    "QPushButton:checked { background-color: #1e4a1e; border-color: #3a7a3a; color: #8fdf8f; }"
-)
-_MINI_BTN = (
-    "QPushButton { background-color: #2a2a2a; color: #aaa; border: 1px solid #444; "
-    "padding: 2px 8px; border-radius: 3px; font-size: 11px; }"
-    "QPushButton:hover { background-color: #383838; color: #ccc; }"
-    "QPushButton:pressed { background-color: #1a1a1a; }"
-)
-_MINI_COMBO = (
-    "QComboBox { background-color: #2a2a2a; color: #aaa; border: 1px solid #444; "
-    "padding: 2px 6px; border-radius: 3px; font-size: 11px; }"
-    "QComboBox:hover { background-color: #383838; }"
-    "QComboBox QAbstractItemView { background-color: #2a2a2a; color: #ddd; "
-    "selection-background-color: #1e3a5f; }"
-)
 
 
 class MainWindow(QMainWindow):
@@ -67,7 +44,7 @@ class MainWindow(QMainWindow):
         self.controller = controller
         self.setWindowTitle(tr("window_title"))
         self.resize(1280, 820)
-        self.setStyleSheet("background-color: #111111; color: #dddddd;")
+        self.setStyleSheet(f"background-color: {theme.BG}; color: {theme.TEXT};")
 
         self._editing = False
         self._build_ui()
@@ -107,6 +84,13 @@ class MainWindow(QMainWindow):
     def set_folder_labels(self, library_path: str, album_path: str) -> None:
         self._lib_label.setText(tr("library_label").format(path=library_path))
         self._alb_label.setText(tr("album_label").format(path=album_path))
+        for chip, path, key, tip in (
+            (self._lib_chip, library_path, "chip_library", "tooltip_change_library"),
+            (self._alb_chip, album_path, "chip_album", "tooltip_change_album"),
+        ):
+            name = Path(path).name if path else "—"
+            chip.setText(f"📁  {tr(key)}  {name}  ▾")
+            chip.setToolTip(f"{path}\n{tr(tip)}" if path else tr(tip))
 
     # ------------------------------------------------------------------
     # UI construction
@@ -130,58 +114,53 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if hasattr(self, "_edit_panel") and self._edit_panel.isVisible():
             self._edit_panel.setGeometry(self.centralWidget().rect())
+        if hasattr(self, "_shortcuts") and self._shortcuts.isVisible():
+            self._shortcuts.setGeometry(self.centralWidget().rect())
 
     def _build_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
-        root.setContentsMargins(8, 8, 8, 8)
-        root.setSpacing(4)
+        root.setContentsMargins(10, 6, 10, 10)
+        root.setSpacing(6)
 
         # Menu bar
         self._build_menu()
 
-        # Folder label row
-        folder_row = QWidget()
-        fl = QHBoxLayout(folder_row)
+        # Header: Library → Album folder chips, then shortcuts + language
+        header = QWidget()
+        fl = QHBoxLayout(header)
         fl.setContentsMargins(0, 0, 0, 0)
-        fl.setSpacing(6)
-
-        _lbl_style = "color: #888888; font-size: 11px;"
-        _chg_style = (
-            "QPushButton { background-color: #2a2a2a; color: #888; border: 1px solid #444; "
-            "padding: 2px 8px; border-radius: 3px; font-size: 11px; }"
-            "QPushButton:hover { background-color: #383838; color: #ccc; }"
-            "QPushButton:pressed { background-color: #1a1a1a; }"
-        )
-
-        self._lib_label = QLabel(tr("library_label").format(path="—"))
-        self._lib_label.setStyleSheet(_lbl_style)
-        lib_btn = QPushButton(tr("change_btn"))
-        lib_btn.setStyleSheet(_chg_style)
-        lib_btn.setToolTip(tr("tooltip_change_library"))
-        lib_btn.clicked.connect(self._on_change_library)
-
-        self._alb_label = QLabel(tr("album_label").format(path="—"))
-        self._alb_label.setStyleSheet(_lbl_style)
-        alb_btn = QPushButton(tr("change_btn"))
-        alb_btn.setStyleSheet(_chg_style)
-        alb_btn.setToolTip(tr("tooltip_change_album"))
-        alb_btn.clicked.connect(self._on_change_album)
-
-        lang_btn = QPushButton(f"🌐 {tr(f'lang_{i18n.get_language()}')}")
-        lang_btn.setStyleSheet(_chg_style)
+        fl.setSpacing(4)
+        self._lib_chip = QPushButton()
+        self._lib_chip.setStyleSheet(theme.CHIP)
+        self._lib_chip.setToolTip(tr("tooltip_change_library"))
+        self._lib_chip.clicked.connect(self._on_change_library)
+        flow = QLabel("→")
+        flow.setStyleSheet(f"color: {theme.DIM}; font-size: 14px;")
+        self._alb_chip = QPushButton()
+        self._alb_chip.setStyleSheet(theme.CHIP)
+        self._alb_chip.setToolTip(tr("tooltip_change_album"))
+        self._alb_chip.clicked.connect(self._on_change_album)
+        keys_btn = QPushButton(f"⌨  {tr('btn_shortcuts')}")
+        keys_btn.setStyleSheet(theme.CHIP)
+        keys_btn.setToolTip("? / F1")
+        keys_btn.clicked.connect(lambda: self._shortcuts.toggle())
+        lang_btn = QPushButton(f"🌐  {tr(f'lang_{i18n.get_language()}')}")
+        lang_btn.setStyleSheet(theme.CHIP)
         lang_btn.setToolTip(tr("menu_language"))
         lang_btn.clicked.connect(self._show_language_menu)
-
-        fl.addWidget(self._lib_label)
-        fl.addWidget(lib_btn)
+        fl.addWidget(self._lib_chip)
+        fl.addWidget(flow)
+        fl.addWidget(self._alb_chip)
         fl.addStretch()
-        fl.addWidget(self._alb_label)
-        fl.addWidget(alb_btn)
-        fl.addSpacing(12)
+        fl.addWidget(keys_btn)
         fl.addWidget(lang_btn)
-        root.addWidget(folder_row)
+        root.addWidget(header)
+        # kept for callers/tests that read the old labels
+        self._lib_label = QLabel()
+        self._alb_label = QLabel()
+        self.set_folder_labels("", "")
 
         # Large preview
         self.preview = PreviewWidget()
@@ -189,22 +168,25 @@ class MainWindow(QMainWindow):
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
         root.addWidget(self.preview, stretch=1)
+        self._toast = Toast(self.preview)
 
-        # Info bar
+        # Info line
         self.info_bar = InfoBar()
         root.addWidget(self.info_bar)
 
         # Thumbnail strips
+        self.thumbs = ThumbnailLoader(self)
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.library_strip = ThumbnailStrip()
-        self.album_strip = ThumbnailStrip()
-        splitter.addWidget(self._labeled_strip(tr("library_strip_title"), self.library_strip))
-        splitter.addWidget(
-            self._labeled_strip(
-                tr("album_strip_title"), self.album_strip, self._build_album_check_controls()
-            )
-        )
-        splitter.setSizes([640, 640])
+        splitter.setHandleWidth(10)
+        splitter.setStyleSheet("QSplitter::handle { background: transparent; }")
+        self.library_strip = ThumbnailStrip(loader=self.thumbs)
+        self.album_strip = ThumbnailStrip(loader=self.thumbs)
+        lib_box, self._lib_head = self._labeled_strip(tr("library_strip_title"), self.library_strip)
+        alb_box, self._alb_head = self._labeled_strip(
+            tr("album_strip_title"), self.album_strip, self._build_album_check_controls())
+        splitter.addWidget(lib_box)
+        splitter.addWidget(alb_box)
+        splitter.setSizes([700, 560])
         root.addWidget(splitter)
 
         # Action bar
@@ -217,121 +199,174 @@ class MainWindow(QMainWindow):
         self.album_strip.cell_clicked.connect(
             lambda idx: self.controller.set_cursor_in("album", idx)
         )
+        for name, strip in (("library", self.library_strip), ("album", self.album_strip)):
+            strip.cell_activated.connect(
+                lambda idx, n=name: (self.controller.set_cursor_in(n, idx),
+                                     self.controller.open_edit_mode()))
 
         # Edit panel — overlays the entire central widget
         self._edit_panel = EditPanel(self.controller, parent=central)
         self._edit_panel.hide()
+        self._shortcuts = ShortcutsSheet(central)
 
     def _labeled_strip(
         self, title: str, strip: ThumbnailStrip, header_extra: QWidget | None = None
-    ) -> QWidget:
+    ) -> tuple[QWidget, dict]:
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
+        layout.setSpacing(3)
 
         header = QWidget()
         hb = QHBoxLayout(header)
-        hb.setContentsMargins(0, 0, 0, 0)
-        hb.setSpacing(6)
+        hb.setContentsMargins(2, 0, 0, 0)
+        hb.setSpacing(8)
+        bar = QLabel()
+        bar.setFixedSize(3, 14)
         lbl = QLabel(title)
-        lbl.setStyleSheet("color: #666; font-size: 10px; padding-left: 4px;")
+        count = QLabel("0")
+        hint = QLabel(tr("strip_tab_hint"))
+        hint.setStyleSheet(f"color: {theme.DIM}; font-size: 11px;")
+        hb.addWidget(bar)
         hb.addWidget(lbl)
+        hb.addWidget(count)
+        hb.addWidget(hint)
+        hb.addStretch()
         if header_extra is not None:
-            hb.addStretch()
             hb.addWidget(header_extra)
         layout.addWidget(header)
         layout.addWidget(strip)
-        return container
+        return container, {"bar": bar, "title": lbl, "count": count, "hint": hint}
+
+    def update_panels(self, focus: str, n_library: int, n_album: int) -> None:
+        """Header styling for the strips: the active one is lit in the accent
+        colour with its count; the other shows a 'Tab to switch' hint. Also
+        re-labels the main action for the active side."""
+        for name, head, n in (("library", self._lib_head, n_library),
+                              ("album", self._alb_head, n_album)):
+            on = name == focus
+            head["bar"].setStyleSheet(
+                f"background-color: {theme.ACCENT if on else 'transparent'}; border-radius: 1px;")
+            head["title"].setStyleSheet(
+                f"color: {theme.TEXT if on else theme.MUTED}; font-size: 11px;"
+                " font-weight: 600; letter-spacing: 1px;")
+            head["count"].setText(str(n))
+            head["count"].setStyleSheet(
+                f"color: {theme.ACCENT_TEXT if on else theme.MUTED};"
+                f" background-color: {theme.ACCENT if on else '#262626'};"
+                " border-radius: 8px; padding: 0px 7px; font-size: 11px; font-weight: 600;")
+            head["hint"].setVisible(not on)
+        c = self.controller
+        if focus == "library":
+            self._primary.set_label(tr("btn_keep_album_copy" if c.copy_mode else "btn_keep_album"), "↑")
+            self._primary.setToolTip(tr("tooltip_to_album"))
+            self._primary.setEnabled(n_library > 0)
+        else:
+            self._primary.set_label(tr("btn_back_library_copy" if c.copy_mode else "btn_back_library"), "↓")
+            self._primary.setToolTip(tr("tooltip_to_library"))
+            self._primary.setEnabled(n_album > 0)
+        has = (n_library if focus == "library" else n_album) > 0
+        for b in (self._edit_btn, self._rotate_btn, self._trash_btn):
+            b.setEnabled(has)
+        self._undo_btn.setEnabled(c.ops.can_undo())
+
+    def notify(self, text: str, kind: str = "info") -> None:
+        """Short confirmation toast over the preview."""
+        self._toast.show_message(text, kind)
 
     def _build_album_check_controls(self) -> QWidget:
-        """Print-check selector for the album: pick a target size, run the check,
-        and see which one is currently applied."""
+        """Print check for the album: pick a size and the album is checked at
+        once — photos that need cropping get a red ring + ✂."""
         bar = QWidget()
         hb = QHBoxLayout(bar)
-        hb.setContentsMargins(0, 0, 4, 0)
-        hb.setSpacing(4)
+        hb.setContentsMargins(0, 0, 2, 0)
+        hb.setSpacing(6)
 
         self._album_check_status = QLabel("")
-        self._album_check_status.setStyleSheet("font-size: 10px; color: #666;")
+        self._album_check_status.setStyleSheet(f"font-size: 11px; color: {theme.MUTED};")
 
+        lbl = QLabel(tr("check_label"))
+        lbl.setStyleSheet(f"font-size: 11px; color: {theme.MUTED};")
         self._album_check_combo = QComboBox()
-        self._album_check_combo.setStyleSheet(_MINI_COMBO)
+        self._album_check_combo.setStyleSheet(theme.COMBO)
         self._album_check_combo.setToolTip(tr("tooltip_album_check"))
+        self._album_check_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._album_check_combo.addItem(tr("check_off"), "none")
         self._album_check_combo.addItem(tr("check_4r"), "4r")
         self._album_check_combo.addItem(tr("check_instax"), "instax")
-
-        run_btn = QPushButton(tr("check_run_btn"))
-        run_btn.setStyleSheet(_MINI_BTN)
-        run_btn.setToolTip(tr("tooltip_album_check"))
-        run_btn.clicked.connect(self._on_run_album_check)
-
-        clear_btn = QPushButton(tr("check_clear_btn"))
-        clear_btn.setStyleSheet(_MINI_BTN)
-        clear_btn.clicked.connect(self._on_clear_album_check)
+        self._album_check_combo.currentIndexChanged.connect(
+            lambda _i: self.controller.run_album_check(self._album_check_combo.currentData()))
 
         hb.addWidget(self._album_check_status)
+        hb.addWidget(lbl)
         hb.addWidget(self._album_check_combo)
-        hb.addWidget(run_btn)
-        hb.addWidget(clear_btn)
         return bar
 
     def _on_run_album_check(self) -> None:
         self.controller.run_album_check(self._album_check_combo.currentData())
 
     def _on_clear_album_check(self) -> None:
-        self.controller.run_album_check("none")
+        self._album_check_combo.setCurrentIndex(0)
 
     def update_album_check_status(self, check_id: str, n_fail: int, n_total: int) -> None:
         """Reflect the active album check so the user knows why cells are marked."""
         if check_id not in ("4r", "instax"):
-            self._album_check_status.setText(tr("check_status_none"))
-            self._album_check_status.setStyleSheet("font-size: 10px; color: #666;")
+            self._album_check_status.setText("")
             return
-        idx = self._album_check_combo.findData(check_id)
-        name = self._album_check_combo.itemText(idx) if idx >= 0 else check_id
         if n_fail == 0:
-            self._album_check_status.setText(tr("check_status_pass").format(name=name))
-            self._album_check_status.setStyleSheet("font-size: 10px; color: #6ab86a;")
+            self._album_check_status.setText(tr("check_status_ready"))
+            self._album_check_status.setStyleSheet(f"font-size: 11px; color: {theme.OK};")
         else:
-            self._album_check_status.setText(
-                tr("check_status_fail").format(name=name, count=n_fail)
-            )
-            self._album_check_status.setStyleSheet("font-size: 10px; color: #ff6b6b;")
+            self._album_check_status.setText(tr("check_status_crop").format(count=n_fail))
+            self._album_check_status.setStyleSheet(f"font-size: 11px; color: {theme.DANGER};")
 
     def _build_action_bar(self) -> QWidget:
         row = QWidget()
         layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 4, 0, 0)
-
-        def btn(label: str, slot, tooltip: str = "") -> QPushButton:
-            b = QPushButton(label)
-            b.setStyleSheet(_BTN_STYLE)
-            b.clicked.connect(slot)
-            if tooltip:
-                b.setToolTip(tooltip)
-            return b
-
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(6)
         c = self.controller
-        layout.addWidget(btn(tr("btn_prev"), lambda: c.navigate(-1), tr("tooltip_left_arrow")))
-        layout.addWidget(btn(tr("btn_next"), lambda: c.navigate(+1), tr("tooltip_right_arrow")))
+
+        prev_btn = QPushButton("←")
+        prev_btn.setStyleSheet(theme.BUTTON)
+        prev_btn.setToolTip(tr("btn_prev"))
+        prev_btn.clicked.connect(lambda: c.navigate(-1))
+        next_btn = QPushButton("→")
+        next_btn.setStyleSheet(theme.BUTTON)
+        next_btn.setToolTip(tr("btn_next"))
+        next_btn.clicked.connect(lambda: c.navigate(+1))
+        layout.addWidget(prev_btn)
+        layout.addWidget(next_btn)
         layout.addStretch()
-        layout.addWidget(btn(tr("btn_to_album"), c.send_to_album, tr("tooltip_to_album")))
-        layout.addWidget(btn(tr("btn_to_library"), c.send_to_library, tr("tooltip_to_library")))
+
+        self._primary = KeyButton(tr("btn_keep_album"), "↑", theme.PRIMARY, primary=True)
+        self._primary.clicked.connect(
+            lambda: c.send_to_album() if c.focus == "library" else c.send_to_library())
+        layout.addWidget(self._primary)
 
         self._copy_toggle = QPushButton(tr("btn_copy_mode"))
         self._copy_toggle.setCheckable(True)
-        self._copy_toggle.setStyleSheet(_TOGGLE_STYLE)
+        self._copy_toggle.setStyleSheet(theme.SWITCH)
         self._copy_toggle.setToolTip(tr("tooltip_copy_mode"))
         self._copy_toggle.setChecked(c.copy_mode)
         self._copy_toggle.toggled.connect(self._on_copy_mode_toggled)
         layout.addWidget(self._copy_toggle)
-
         layout.addStretch()
-        layout.addWidget(btn(tr("btn_edit"), c.open_edit_mode, tr("tooltip_edit")))
-        layout.addWidget(btn(tr("btn_rotate"), c.quick_rotate, tr("tooltip_rotate")))
-        layout.addWidget(btn(tr("btn_undo"), c.undo, tr("tooltip_undo")))
-        layout.addWidget(btn(tr("btn_delete"), c.delete_current, tr("tooltip_delete")))
+
+        self._edit_btn = KeyButton(tr("btn_edit"), "E")
+        self._edit_btn.setToolTip(tr("tooltip_edit"))
+        self._edit_btn.clicked.connect(c.open_edit_mode)
+        self._rotate_btn = KeyButton(tr("btn_rotate"), "R")
+        self._rotate_btn.setToolTip(tr("tooltip_rotate"))
+        self._rotate_btn.clicked.connect(c.quick_rotate)
+        self._undo_btn = KeyButton(tr("btn_undo"), "Ctrl+Z")
+        self._undo_btn.setToolTip(tr("tooltip_undo"))
+        self._undo_btn.clicked.connect(c.undo)
+        self._trash_btn = KeyButton(tr("btn_delete"), "Del", theme.DANGER_BUTTON)
+        self._trash_btn.setToolTip(tr("tooltip_delete"))
+        self._trash_btn.clicked.connect(c.delete_current)
+        for b in (self._edit_btn, self._rotate_btn, self._undo_btn, self._trash_btn):
+            layout.addWidget(b)
         return row
 
     def _build_menu(self) -> None:
@@ -438,7 +473,7 @@ class MainWindow(QMainWindow):
         if not path:
             return
         self.controller.library.load(path)
-        self._lib_label.setText(tr("library_label").format(path=path))
+        self.set_folder_labels(path, self.controller.album.path or "")
         self.controller._refresh_collections()
         self._persist_paths()
 
@@ -449,7 +484,7 @@ class MainWindow(QMainWindow):
         if not path:
             return
         self.controller.album.load(path)
-        self._alb_label.setText(tr("album_label").format(path=path))
+        self.set_folder_labels(self.controller.library.path or "", path)
         self.controller._refresh_collections()
         self._persist_paths()
 
@@ -462,6 +497,7 @@ class MainWindow(QMainWindow):
 
     def _on_copy_mode_toggled(self, checked: bool) -> None:
         self.controller.copy_mode = checked
+        self.controller._refresh_selection()
         from config import Config
         cfg = Config.load()
         cfg.copy_when_moving = checked
@@ -481,8 +517,14 @@ class MainWindow(QMainWindow):
                 return True
             from PyQt6.QtGui import QKeyEvent
             ke: QKeyEvent = event  # type: ignore[assignment]
+            if self._shortcuts.isVisible():
+                self._shortcuts.hide()
+                return True
             if ke.key() == Qt.Key.Key_Tab:
                 self.controller.switch_focus()
+                return True
+            if ke.key() in (Qt.Key.Key_F1, Qt.Key.Key_Question):
+                self._shortcuts.toggle()
                 return True
         return super().event(event)
 

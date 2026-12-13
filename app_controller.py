@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 import img_io
+from i18n import tr
 from edit_ops import EditState, apply_pipeline, apply_rotate
 from file_ops import FileOps
 from image_collection import (
@@ -50,6 +51,9 @@ class AppController:
         self._refresh_selection()
 
     def send_to_album(self) -> None:
+        if self.focus == "album" and not self.album.is_empty():
+            self._notify(tr("toast_already_album"), "warn")
+            return
         if self.focus != "library" or self.library.is_empty():
             return
         entry = self.library.current()
@@ -69,8 +73,13 @@ class AppController:
             self.library.remove(idx)
         self.album.add(new_entry)
         self._refresh_collections()
+        self._notify(tr("toast_copied_album" if self.copy_mode else "toast_moved_album")
+                     .format(name=entry.filename), "ok")
 
     def send_to_library(self) -> None:
+        if self.focus == "library" and not self.library.is_empty():
+            self._notify(tr("toast_already_library"), "warn")
+            return
         if self.focus != "album" or self.album.is_empty():
             return
         entry = self.album.current()
@@ -90,6 +99,8 @@ class AppController:
             self.album.remove(idx)
         self.library.add(new_entry)
         self._refresh_collections()
+        self._notify(tr("toast_copied_library" if self.copy_mode else "toast_moved_library")
+                     .format(name=entry.filename), "ok")
 
     def delete_current(self) -> None:
         active = self._active()
@@ -101,6 +112,7 @@ class AppController:
         self.ops.trash(entry.path)
         active.remove(idx)
         self._refresh_collections()
+        self._notify(tr("toast_trashed").format(name=entry.filename), "danger")
 
     def switch_focus(self) -> None:
         self.focus = "album" if self.focus == "library" else "library"
@@ -109,6 +121,7 @@ class AppController:
     def undo(self) -> None:
         result = self.ops.undo()
         if result is None:
+            self._notify(tr("toast_nothing_undo"))
             return
         kind, was_at, now_at = result
         if kind == "copy":
@@ -116,6 +129,7 @@ class AppController:
         else:
             self._sync_after_undo(was_at, now_at)
         self._refresh_collections()
+        self._notify(tr("toast_undone").format(name=Path(was_at).name), "ok")
 
     # ------------------------------------------------------------------
     # Edit mode
@@ -272,6 +286,8 @@ class AppController:
             shutil.move(str(tmp_path), str(entry.path))
             os.utime(entry.path, (stat.st_atime, stat.st_mtime))
             invalidate_dimensions(entry)
+            if hasattr(self._window, "thumbs"):
+                self._window.thumbs.invalidate(entry.path)
         except Exception as exc:
             from PyQt6.QtWidgets import QMessageBox
             from i18n import tr
@@ -283,6 +299,7 @@ class AppController:
             return
 
         self._refresh_selection()
+        self._notify(tr("toast_rotated").format(name=entry.filename), "ok")
 
     def set_cursor_in(self, panel: Literal["library", "album"], index: int) -> None:
         col = self.library if panel == "library" else self.album
@@ -342,11 +359,24 @@ class AppController:
         if entry is not None:
             ensure_exif(entry)
         self._window.preview.set_image(entry.path if entry else None)
-        self._window.info_bar.update_info(entry, active_col)
+        self._window.preview.set_empty_text(self._empty_message() if entry is None else "")
+        where = tr("library_strip_title" if self.focus == "library" else "album_strip_title").capitalize()
+        self._window.info_bar.update_info(entry, active_col, where)
         self._window.library_strip.set_selected(self.library.cursor)
         self._window.library_strip.set_focused(self.focus == "library")
         self._window.album_strip.set_selected(self.album.cursor)
         self._window.album_strip.set_focused(self.focus == "album")
+        if hasattr(self._window, "update_panels"):
+            self._window.update_panels(self.focus, len(self.library.entries), len(self.album.entries))
+
+    def _empty_message(self) -> str:
+        if self.focus == "library":
+            return tr("empty_library_done" if not self.album.is_empty() else "empty_library")
+        return tr("empty_album")
+
+    def _notify(self, text: str, kind: str = "info") -> None:
+        if self._window is not None and hasattr(self._window, "notify"):
+            self._window.notify(text, kind)
 
     # ------------------------------------------------------------------
     # Album print check

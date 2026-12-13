@@ -59,6 +59,8 @@ def main() -> None:
     i18n.set_language(config.language)
 
     if not _validate_paths(config):
+        if not config.library_path:      # first launch: explain the two folders
+            QMessageBox.information(None, i18n.tr("welcome_title"), i18n.tr("welcome_body"))
         if not _pick_folders(config):
             sys.exit(0)
 

@@ -12,7 +12,11 @@ A keyboard-driven desktop tool for triaging and organizing photos. Load a source
 
 ## Features
 
-- Two-panel layout: **Library** (source) and **Album** (destination) shown side by side as scrollable thumbnail strips
+- Two-panel layout: **Library** (source) and **Album** (destination) shown side by side as **photo filmstrips** — real thumbnails, loaded in the background so big card dumps stay fast; the active strip is lit, the other dims
+- One clear main action that follows the active side — **Keep in Album ↑** / **Back to Library ↓** — and every button shows its key
+- A short confirmation after each move, trash, rotate or undo ("Moved to Album · IMG_0003.jpg — Ctrl+Z to undo")
+- **Shortcuts sheet** — press `?` or `F1`
+- **Print check** for the album: pick 4R or Instax and photos that need cropping get a red ring and ✂
 - Large preview with **zoom** (mouse wheel, cursor-centred) and **pan** (left-drag); double-click to reset
 - **Multi-language interface** — English, Español, Português, and Deutsch. Auto-detected from the system locale on first launch; switchable anytime from the 🌐 button next to the folder controls
 - **Edit mode** — enter with `E`, full-screen non-destructive editor with live preview
@@ -46,6 +50,8 @@ A keyboard-driven desktop tool for triaging and organizing photos. Load a source
 | `↑` | Move current image from Library → Album |
 | `↓` | Move current image from Album → Library |
 | `Tab` | Switch focus between Library and Album panels |
+| `?` / `F1` | Show all keyboard shortcuts |
+| Double-click a thumbnail | Open it in edit mode |
 | `Del` / `Backspace` | Send current image to trash |
 | `Ctrl+Z` | Undo last move |
 | `E` | Open edit mode for the current image |
@@ -126,6 +132,17 @@ image_selector/
 - HEIC support (`pillow-heif`), RAW support (`rawpy`), batch editing
 
 ## Changelog
+
+### v1.3.0
+
+- **Sorting screen redesign.** Filmstrips show real thumbnails (background loading, EXIF-upright), the active strip is lit and the other dimmed with a "Tab to switch" hint, and counts sit in each strip header.
+- One contextual main button (Keep in Album ↑ / Back to Library ↓); key hints on every button; Undo greys out when there's nothing to undo.
+- Toast confirmations for move, copy, trash, rotate and undo; a hint when ↑/↓ is pressed on the wrong side.
+- `?` / `F1` shortcuts sheet; double-click a thumbnail to edit it.
+- Slim header with Library → Album folder buttons (full path on hover).
+- Print check runs as soon as you pick 4R / Instax; failing photos get a red ring + ✂.
+- Empty-folder messages and a first-launch welcome explaining the two folders.
+- New strings in English, Spanish, Portuguese and German.
 
 ### v1.2.1
 

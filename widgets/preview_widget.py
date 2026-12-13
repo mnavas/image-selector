@@ -26,6 +26,7 @@ class PreviewWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
 
         self._pixmap: QPixmap | None = None
+        self._empty_text: str = ""
         self._zoom: float = 1.0
         self._pan: QPointF = QPointF(0.0, 0.0)
 
@@ -48,6 +49,12 @@ class PreviewWidget(QWidget):
         self._pixmap = _ndarray_to_pixmap(img)
         self.reset_zoom()
         self.update()
+
+    def set_empty_text(self, text: str) -> None:
+        """Message drawn when there is no image (e.g. an empty folder)."""
+        if text != self._empty_text:
+            self._empty_text = text
+            self.update()
 
     def set_array(self, img: np.ndarray) -> None:
         """Set image from a numpy BGR array without resetting zoom."""
@@ -73,6 +80,13 @@ class PreviewWidget(QWidget):
         painter = QPainter(self)
         painter.fillRect(self.rect(), Qt.GlobalColor.black)
         if self._pixmap is None:
+            if self._empty_text:
+                from PyQt6.QtGui import QColor, QFont
+                f = QFont(); f.setPixelSize(16); painter.setFont(f)
+                painter.setPen(QColor("#8a8a8a"))
+                painter.drawText(self.rect().adjusted(40, 40, -40, -40),
+                                 Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                                 self._empty_text)
             return
         rect = self._compute_draw_rect()
         painter.drawPixmap(rect.toRect(), self._pixmap)
