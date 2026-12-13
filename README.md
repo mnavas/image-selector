@@ -75,6 +75,17 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Install as an app (Linux / GNOME)
+
+```bash
+./install-desktop.sh            # adds "Image Selector" to your app grid (sets up .venv if needed)
+./install-desktop.sh --remove   # removes it again
+```
+
+`launch.sh` checks the Python environment on every start and rebuilds it with
+`./setup-venv.sh` if it is missing or broken (for example after a system Python
+upgrade), so the app keeps working from the app grid.
+
 For platform-specific system dependencies, desktop launcher setup, and Windows / macOS notes see **[docs/installation.md](docs/installation.md)**.
 
 ## Project Structure
@@ -115,6 +126,17 @@ image_selector/
 - HEIC support (`pillow-heif`), RAW support (`rawpy`), batch editing
 
 ## Changelog
+
+### v1.2.1
+
+**Fixes**
+
+- **Starts again after Ubuntu's Python 3.14 upgrade** — the old `.venv` pointed at the removed Python 3.12. `launch.sh` now rebuilds a missing or broken venv automatically (`./setup-venv.sh` does it by hand).
+- **AI-edit bridge works on fresh installs** — `requirements.txt` now pins `mcp<2`; mcp 2.x renamed the `FastMCP` API that `mcp_server.py` uses.
+
+**New**
+
+- **Install as an app** — `./install-desktop.sh` adds Image Selector to the app grid with its own icon (and `--remove` takes it out).
 
 ### v1.2.0
 

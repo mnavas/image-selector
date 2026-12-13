@@ -57,29 +57,15 @@ bash launch.sh
 
 ### 4 — Desktop launcher (optional)
 
-Create a `.desktop` entry so the app appears in your application menu:
+Add Image Selector to your application menu (with its own icon):
 
 ```bash
-cat > ~/.local/share/applications/image-selector.desktop << EOF
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=Image Selector
-Comment=Keyboard-driven photo triage and editing tool
-Exec=/absolute/path/to/image-selector/launch.sh
-Icon=shotwell
-Terminal=false
-Categories=Graphics;Photography;
-StartupNotify=true
-EOF
+./install-desktop.sh            # install / update
+./install-desktop.sh --remove   # remove
 ```
 
-Replace `/absolute/path/to/image-selector` with the actual path where you cloned the repo, then:
-
-```bash
-chmod +x /absolute/path/to/image-selector/launch.sh
-update-desktop-database ~/.local/share/applications/
-```
+The launcher runs `launch.sh`, which rebuilds `.venv` with `./setup-venv.sh` if it
+is missing or broken (e.g. after a system Python upgrade).
 
 ---
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 import i18n
@@ -46,6 +47,9 @@ def _validate_paths(config: Config) -> bool:
 def main() -> None:
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    # Lets GNOME match the window to its launcher (see install-desktop.sh)
+    app.setDesktopFileName("io.github.mnavas.ImageSelector")
+    app.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / "assets" / "io.github.mnavas.ImageSelector.svg")))
 
     config = Config.load()
 
