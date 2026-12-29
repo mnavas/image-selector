@@ -1,6 +1,8 @@
 # Installation Guide
 
-## Prerequisites
+## Prerequisites (Linux, or by hand)
+
+On Windows and macOS you can skip this: go to [Windows](#windows-10-or-11) or [macOS](#macos-13-or-newer).
 
 - **Python 3.11 or newer** — [python.org/downloads](https://www.python.org/downloads/)
 - **pip** (bundled with Python 3.11+)
@@ -69,51 +71,35 @@ is missing or broken (e.g. after a system Python upgrade).
 
 ---
 
-## macOS
+## Windows 10 or 11
 
-### 1 — Clone and install
+1. [Download the ZIP](https://github.com/mnavas/image-selector/archive/refs/heads/main.zip), right-click it, choose **Extract All**, and put the folder where it can stay.
+2. Double-click **install.bat**. If Windows says it protected your PC, click **More info**, then **Run anyway**.
+3. Open **Image Selector** from the Start menu.
 
-```bash
-git clone https://github.com/mnavas/image-selector.git
-cd image-selector
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-### 2 — Run
-
-```bash
-source .venv/bin/activate
-python main.py
-```
-
-> **Accessibility prompt:** macOS may ask for accessibility permissions the first time you run — this is normal for desktop apps that handle keyboard events globally.
 
 ---
 
-## Windows
+## macOS 13 or newer
 
-### 1 — Clone and install
+In Terminal:
 
-Open **PowerShell** or **Command Prompt**:
-
-```powershell
-git clone https://github.com/mnavas/image-selector.git
-cd image-selector
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+```bash
+curl -fsSL https://github.com/mnavas/image-selector/archive/main.tar.gz | tar xz && bash image-selector-main/install.command
 ```
 
-### 2 — Run
+Then press ⌘ Space, type **Image Selector** and press Return.
 
-```powershell
-.venv\Scripts\activate
-python main.py
-```
 
-> **First launch:** Windows may show a security prompt the first time. Click **Allow access** to proceed.
+---
+
+## Good to know (Windows and macOS)
+
+On Windows and Mac the installer brings its own Python and keeps everything inside
+this folder (`.tools` and `.venv`). To update, do the same steps again. To take the icon away,
+run `install.bat --remove` or `bash install.command --remove`; then delete the folder.
+
+To see what went wrong if the app doesn't open, look at `.tools/last-start.log`.
 
 ---
 

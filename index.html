@@ -406,10 +406,11 @@
   <h1>Photo triage and editing<br/><span class="highlight">without leaving the keyboard</span></h1>
   <p>Load a folder, browse with arrow keys, move keepers to your album, and edit — all in one fast keyboard-driven workflow. With AI edit powered by Claude or a local Ollama model.</p>
   <div class="hero-actions">
-    <a href="https://github.com/mnavas/image-selector" class="btn btn-primary">⬇ Get started on GitHub</a>
+    <a href="#install" class="btn btn-primary">⬇ Install it</a>
     <a href="docs/installation.md" class="btn btn-outline">Read the docs</a>
   </div>
   <div class="hero-meta">
+    <span>💻 Windows · Mac · Linux</span>
     <span>⌨️ Keyboard-first</span>
     <span>🎞 20 film simulations</span>
     <span>✨ AI edit (Claude &amp; Ollama)</span>
@@ -564,47 +565,44 @@
   <div class="section-inner">
     <div class="section-label">Installation</div>
     <h2 class="section-title">Up and running in minutes</h2>
-    <p class="section-sub">Python 3.11+, Linux / macOS / Windows. No build step — just clone and run.</p>
+    <p class="section-sub">Pick your computer.</p>
 
-    <div class="steps">
-      <div class="step">
-        <div class="step-num">1</div>
-        <div>
-          <h3>Clone and create a virtual environment</h3>
-          <p>You'll need Python 3.11+ and Git. A virtual environment keeps dependencies isolated.</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">2</div>
-        <div>
-          <h3>Install dependencies</h3>
-          <p>One pip command installs PyQt6, OpenCV, Pillow, and everything else listed in requirements.txt.</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">3</div>
-        <div>
-          <h3>Run</h3>
-          <p>Launch with <code style="color:#93C5FD;font-family:'JetBrains Mono',monospace;">bash launch.sh</code> — it activates the venv automatically. On first launch you'll be asked to choose a Library and Album folder.</p>
-        </div>
-      </div>
-    </div>
-
-    <div class="code-block">
-      <pre><span class="cm"># Clone the repository</span>
-git clone https://github.com/mnavas/image-selector.git
+    <!-- install steps per system -->
+    <style>
+.os-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1.1rem;margin-top:2.2rem;text-align:left}
+.os-card{min-width:0;background:#fff;color:#1f2430;border:1px solid #e3e3ea;border-radius:14px;padding:1.35rem 1.4rem;font-size:.92rem;line-height:1.55}
+.os-card h3{font-size:1.1rem;font-weight:700;margin:0 0 .8rem;color:#1f2430}
+.os-card ol{margin:0;padding-left:1.25rem;list-style:decimal}.os-card li{margin:0 0 .65rem;padding-left:.15rem;color:#1f2430}
+.os-card a:not(.os-dl){color:#0F766E;text-decoration:underline}
+.os-grid a.os-dl{display:inline-block;background:#0F766E;color:#fff;font-weight:700;padding:.55rem 1rem;border-radius:9px;text-decoration:none}
+.os-grid a.os-dl:hover{filter:brightness(1.08)}
+.os-cmd{display:block;position:relative;margin:.55rem 0 0;background:#0D1117;border-radius:9px;padding:.75rem .85rem 2.7rem}
+.os-cmd code{display:block;background:none;border:0;padding:0;color:#E6EDF3;font:.78rem/1.6 'JetBrains Mono','Geist Mono',ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.os-cmd button{position:absolute;right:.5rem;bottom:.5rem;min-height:32px;background:#30363D;color:#fff;border:0;border-radius:7px;padding:.3rem .8rem;font:600 .78rem system-ui,sans-serif;cursor:pointer}
+.os-cmd button:hover{background:#484F58}
+.os-note{margin-top:1.1rem;font-size:.9rem;line-height:1.6;color:#A9A7B4;max-width:78ch}
+</style>
+    <div class="os-grid">
+      <div class="os-card"><h3>Windows</h3><ol>
+        <li><a class='os-dl' href='https://github.com/mnavas/image-selector/archive/refs/heads/main.zip'>Download for Windows</a></li>
+        <li>Right-click the file, choose <b>Extract All</b>, and put the folder where it can stay.</li>
+        <li>In the folder, double-click <b>install.bat</b>. If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
+        <li>Open <b>Image Selector</b> from the Start menu or your desktop.</li>
+      </ol></div>
+      <div class="os-card"><h3>Mac</h3><ol>
+        <li>Open <b>Terminal</b> (press ⌘ Space and type its name).</li>
+        <li>Paste this line and press Return:<span class='os-cmd'><code>curl -fsSL https://github.com/mnavas/image-selector/archive/main.tar.gz | tar xz &amp;&amp; bash image-selector-main/install.command</code><button type='button' data-copied='Copied'>Copy</button></span></li>
+        <li>Press ⌘ Space, type <b>Image Selector</b> and press Return.</li>
+      </ol></div>
+      <div class="os-card"><h3>Linux</h3><ol>
+        <li>In a terminal:<span class='os-cmd'><code>git clone https://github.com/mnavas/image-selector.git
 cd image-selector
-
-<span class="cm"># Create and activate a virtual environment</span>
-python3 -m venv .venv
-source .venv/bin/activate   <span class="cm"># Windows: .venv\Scripts\activate</span>
-
-<span class="cm"># Install dependencies</span>
-pip install -r requirements.txt
-
-<span class="cm"># Run</span>
-bash launch.sh              <span class="cm"># or: python main.py</span></pre>
+./install-desktop.sh</code><button type='button' data-copied='Copied'>Copy</button></span></li>
+        <li>Open <b>Image Selector</b> from your apps.</li>
+      </ol></div>
     </div>
+    <p class="os-note"><b>No setup needed.</b> The installer brings its own Python and keeps everything inside the app’s folder. The first time takes a few minutes. Windows 10 or 11 (64-bit), macOS 13 or newer. To update, do the same steps again.</p>
+    <script>document.querySelectorAll('.os-cmd button').forEach(b=>b.addEventListener('click',()=>navigator.clipboard.writeText(b.previousElementSibling.textContent).then(()=>{const t=b.textContent;b.textContent=b.dataset.copied;setTimeout(()=>b.textContent=t,1600)})))</script>
 
     <p style="margin-top:2rem;color:var(--gray-400);font-size:0.875rem;">
       For platform-specific system packages (Linux libxcb, etc.), desktop launcher setup, AI Edit API key configuration, and Claude Code MCP registration see
