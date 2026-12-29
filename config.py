@@ -20,7 +20,7 @@ class Config:
     def load() -> "Config":
         if CONFIG_PATH.exists():
             try:
-                data = json.loads(CONFIG_PATH.read_text())
+                data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 return Config(
                     library_path=data.get("library_path", ""),
                     album_path=data.get("album_path", ""),
@@ -46,5 +46,6 @@ class Config:
                     "copy_when_moving": self.copy_when_moving,
                 },
                 indent=2,
-            )
+            ),
+            encoding="utf-8",
         )

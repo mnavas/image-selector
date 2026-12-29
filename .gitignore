@@ -34,3 +34,6 @@ image-selector.desktop
 
 # Original screenshots (JPEGs are committed instead)
 docs/*.png
+
+# what the Windows/Mac installer downloads
+.tools/
